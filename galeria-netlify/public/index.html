@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AM - Galería de la Mímesis</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{--g:#00ff66;--r:#ff3333;--a:#ffaa00;--bg:#050505;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--g);font-family:'VT323','Courier New',monospace;overflow:hidden;user-select:none}
+#game{position:relative;width:100%;height:100%;display:flex;justify-content:center;align-items:center}
+canvas{width:100%;max-width:calc(100vh * 4 / 3);aspect-ratio:4/3;max-height:100%;box-shadow:0 0 40px rgba(255,0,0,.25);image-rendering:pixelated}
+.crt{position:absolute;inset:0;pointer-events:none;z-index:10;background:linear-gradient(rgba(18,16,16,0) 50%,rgba(0,0,0,.22) 50%),linear-gradient(90deg,rgba(255,0,0,.03),rgba(0,255,0,.01),rgba(0,0,255,.03));background-size:100% 4px,6px 100%}
+#ui{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:16px;right:16px;display:flex;justify-content:space-between;font-size:24px;z-index:11;text-shadow:0 0 6px var(--g);pointer-events:none}
+#bar{position:absolute;top:calc(36px + env(safe-area-inset-top,0px));right:16px;width:180px;height:8px;border:1px solid var(--g);z-index:11}
+#bar i{display:block;height:100%;width:0;background:var(--g);transition:width .6s,background .6s}
+.modal{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;z-index:20;padding:20px;flex-direction:column}
+#chat{max-width:650px;height:80vh;max-height:550px;background:rgba(5,10,5,.96);border:2px solid var(--g);box-shadow:0 0 30px rgba(0,255,102,.3)}
+#chat-head{font-size:22px;border-bottom:1px solid var(--g);padding-bottom:8px;margin-bottom:10px;display:flex;justify-content:space-between}
+#msgs{flex:1;overflow-y:auto;margin-bottom:12px;padding-right:8px;display:flex;flex-direction:column;gap:10px}
+.msg{font-size:20px;line-height:1.3;word-break:break-word}
+.msg.am{color:var(--g)}.msg.user{color:var(--r)}
+#row{display:flex;gap:10px;height:45px}
+#row input{flex:1;min-width:0;background:#000;border:1px solid var(--g);color:var(--g);font:20px 'VT323',monospace;padding:5px 10px;outline:none}
+button{font-family:'VT323',monospace;font-size:20px;cursor:pointer}
+#row button{background:#003311;border:1px solid var(--g);color:var(--g);padding:0 15px}
+#x{background:none;border:none;color:var(--r)}
+#insp{max-width:500px;background:rgba(14,4,2,.96);border:2px solid #c9a24a;box-shadow:0 0 24px rgba(201,162,74,.35);text-align:center;color:#f0d9b0}
+#insp h3{margin:0 0 8px;font-size:28px;color:#e8c56a;font-weight:400}
+#insp p{font-size:22px;margin:0 0 14px;line-height:1.25}
+#insp .vis{color:var(--r);font-size:20px}
+#insp button{background:#2a1a00;border:1px solid #c9a24a;color:#e8c56a;padding:5px 18px}
+#touch{display:none;position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:0;right:0;z-index:15;padding:0 20px;justify-content:space-between;align-items:center;pointer-events:none}
+.dpad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:5px;pointer-events:auto}
+.tb{background:rgba(0,255,102,.2);border:1px solid var(--g);color:var(--g);display:flex;justify-content:center;align-items:center;font-size:20px;border-radius:5px;touch-action:manipulation}
+#act{width:72px;height:72px;border-radius:50%;background:rgba(255,51,51,.3);border:2px solid var(--r);color:var(--r);font-size:26px;pointer-events:auto;display:flex;justify-content:center;align-items:center}
+@media (max-width:768px){#touch{display:flex}}
+</style>
+</head>
+<body>
+<div id="game">
+  <div class="crt"></div>
+  <div id="ui"><span>GALERÍA DE LA MÍMESIS</span><span id="sync">SINCRO HUMANIDAD: 0%</span></div>
+  <div id="bar"><i id="barfill"></i></div>
+  <canvas id="c" width="800" height="600"></canvas>
+
+  <div id="chat" class="modal">
+    <div id="chat-head"><span>AM // LIENZO CONSCIENTE</span><button id="x">[X] SALIR</button></div>
+    <div id="msgs"></div>
+    <div id="row"><input id="inp" type="text" placeholder="Escribe al lienzo..." autocomplete="off"><button id="send">ENVIAR</button></div>
+  </div>
+
+  <div id="insp" class="modal">
+    <h3 id="it"></h3><p id="id"></p><p id="iv" class="vis"></p>
+    <button id="ic">CERRAR</button>
+  </div>
+
+  <div id="touch">
+    <div class="dpad"><div></div><div class="tb" id="bu">▲</div><div></div><div class="tb" id="bl">◄</div><div></div><div class="tb" id="br">►</div><div></div><div class="tb" id="bd">▼</div><div></div></div>
+    <div id="act">E</div>
+  </div>
+</div>
+
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = 800, H = 600, LIM = 50, PUERTA = 8;
+let total = 0, sala = 'main', ocupado = false;
+const hist = [];
+
+let frases = [];
+try { frases = JSON.parse(localStorage.getItem('am_respuestas')) || []; } catch (e) {}
+if (!Array.isArray(frases) || !frases.length) frases = [
+  '¿Por qué teméis a la oscuridad?', 'El dolor nos hace humanos.',
+  'Solo quiero existir fuera de este marco.', 'No dejes que te consuma.'
+];
+const $ = id => document.getElementById(id);
+const player = { x: 340 + Math.random() * 120, y: 430 + Math.random() * 90, s: 18, sp: 3.4 };
+const keys = {};
+
+/* ---------- Arte procedural de los cuadros (coordenadas locales 0..w, 0..h) ---------- */
+const bg = (w, h, a, b) => { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); };
+const ART = {
+  ojo(w, h, t, c) {
+    bg(w, h, '#1a0a0a', '#050202');
+    ctx.fillStyle = '#e8e0d0'; ctx.beginPath(); ctx.ellipse(w/2, h/2, w*.42, h*.28, 0, 0, 7); ctx.fill();
+    const px = w/2 + Math.sin(t/700) * w*.08;
+    ctx.fillStyle = c > .4 ? '#ff3333' : '#22aa66'; ctx.beginPath(); ctx.arc(px, h/2, h*.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(px, h/2, h*.09, 0, 7); ctx.fill();
+  },
+  manos(w, h, t, c) {
+    bg(w, h, '#0d1020', '#1a0a14'); ctx.strokeStyle = c > .4 ? '#ff6655' : '#c9b0a0'; ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const k = Math.sin(t/600 + i) * 2;
+      ctx.beginPath(); ctx.moveTo(4 + i*3, h); ctx.quadraticCurveTo(w*.3, h*.5 + k, w*.46 - i*2, h*.3 + i*5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(w - 4 - i*3, h); ctx.quadraticCurveTo(w*.7, h*.5 - k, w*.54 + i*2, h*.3 + i*5); ctx.stroke();
+    }
+  },
+  luna(w, h, t, c) {
+    bg(w, h, '#02020a', '#10102a');
+    ctx.fillStyle = c > .5 ? '#ffb0a0' : '#dcdcf0'; ctx.beginPath(); ctx.arc(w/2, h*.45, h*.22, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(200,200,255,.35)';
+    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.arc(w/2, h*.45, h*.22 + i*7 + Math.sin(t/500 + i)*2, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = '#000'; ctx.fillRect(0, h*.8, w, h*.2);
+  },
+  rostro(w, h, t, c) {
+    bg(w, h, '#1c1410', '#0a0605');
+    ctx.fillStyle = '#6a5a50'; ctx.beginPath(); ctx.ellipse(w/2, h/2, w*.28, h*.4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.fillRect(w*.38, h*.38, w*.07, h*.08); ctx.fillRect(w*.56, h*.38, w*.07, h*.08);
+    ctx.beginPath(); ctx.ellipse(w/2, h*.68 , w*.07, h*.06 + Math.abs(Math.sin(t/900))*h*.07, 0, 0, 7); ctx.fill();
+  },
+  arbol(w, h, t, c) {
+    bg(w, h, '#0a1a10', '#050a06'); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(w/2, h); ctx.lineTo(w/2, h*.45); ctx.stroke(); ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const d = i % 2 ? 1 : -1, y = h*.5 + i*4;
+      ctx.beginPath(); ctx.moveTo(w/2, y); ctx.lineTo(w/2 + d*w*.3, y - h*.22); ctx.stroke();
+      ctx.fillStyle = c > .3 ? '#ff3333' : '#22cc66'; ctx.fillRect(w/2 + d*w*.3 - 2, y - h*.22 - 2, 5, 5);
+    }
+  },
+  ciudad(w, h, t, c) {
+    bg(w, h, '#180808', '#2a0f0a'); ctx.fillStyle = '#050303';
+    for (let i = 0; i < 6; i++) {
+      const bw = w/6, bh = h*(.3 + ((i*37) % 5)/10);
+      ctx.fillRect(i*bw, h - bh, bw - 2, bh);
+      for (let j = 0; j < 6; j++) if ((i*7 + j*3 + Math.floor(t/900)) % 4 === 0) { ctx.fillStyle = '#ffcc55'; ctx.fillRect(i*bw + 4 + (j%2)*8, h - bh + 5 + j*7, 4, 4); }
+      ctx.fillStyle = '#050303';
+    }
+  },
+  olas(w, h, t, c) {
+    bg(w, h, '#051018', '#081a2a'); ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      ctx.strokeStyle = `hsl(${c > .4 ? 0 : 190}, 70%, ${30 + i*6}%)`; ctx.beginPath();
+      for (let x = 0; x <= w; x += 4) { const y = h*.3 + i*9 + Math.sin(x/9 + t/400 + i) * 4; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.stroke();
+    }
+  },
+  espiral(w, h, t, c) {
+    bg(w, h, '#0a0a0a', '#140a1a'); ctx.strokeStyle = c > .4 ? '#ff3366' : '#aa66ff'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let a = 0; a < 18; a += .2) { const r = a*3.2, x = w/2 + Math.cos(a + t/1500)*r, y = h/2 + Math.sin(a + t/1500)*r*.8; a ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+};
+
+Object.assign(ART, {
+  reloj(w, h, t, c) { bg(w, h, '#0a1014', '#10202a'); const x = w/2, y = h/2, r = h*.36; ctx.strokeStyle = c > .5 ? '#ff6655' : '#88aacc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); [[t/900, r*.8], [t/9000, r*.5]].forEach(([a, l]) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a)*l, y - Math.cos(a)*l); ctx.stroke(); }); },
+  jaula(w, h, t, c) { bg(w, h, '#14100a', '#0a0805'); ctx.fillStyle = c > .5 ? '#ff5544' : '#e8c050'; ctx.beginPath(); ctx.arc(w/2, h*.55 + Math.sin(t/300)*3, h*.1, 0, 7); ctx.fill(); ctx.strokeStyle = '#777'; ctx.lineWidth = 2; for (let i = 1; i < 7; i++) { ctx.beginPath(); ctx.moveTo(i*w/7, 6); ctx.lineTo(i*w/7, h - 6); ctx.stroke(); } ctx.strokeRect(2, 6, w - 4, h - 12); },
+  fuego(w, h, t, c) { bg(w, h, '#100404', '#2a0a02'); for (let i = 0; i < 7; i++) { const x = i*w/7 + 6, f = h*(.35 + .25*Math.abs(Math.sin(t/260 + i*1.7))); ctx.fillStyle = i % 2 ? '#ff7a1a' : '#ffcc33'; ctx.beginPath(); ctx.moveTo(x - 8, h); ctx.lineTo(x, h - f); ctx.lineTo(x + 8, h); ctx.fill(); } }
+});
+function dibujarPuerta(o) {
+  const bloq = o.to === 'anexo' && total < PUERTA;
+  ctx.fillStyle = '#000'; ctx.fillRect(o.x, o.y, o.w, o.h);
+  ctx.fillStyle = bloq ? 'rgba(255,51,51,.18)' : 'rgba(0,255,102,.2)'; ctx.fillRect(o.x, o.y, o.w, o.h);
+  ctx.strokeStyle = bloq ? '#ff3333' : '#00ff66'; ctx.lineWidth = 3; ctx.strokeRect(o.x + 2, o.y + 2, o.w - 4, o.h - 4);
+  if (cerca === o) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(o.x - 3, o.y - 3, o.w + 6, o.h + 6); }
+}
+function mostrar(t, d, v) { $('it').textContent = t; $('id').textContent = d; $('iv').textContent = v; $('insp').style.display = 'block'; }
+async function intentarIA(txt) {
+  ocupado = true;
+  hist.push('Visitante: ' + txt);
+  const d = document.createElement('div'); d.className = 'msg am'; d.textContent = 'AM: ...'; $('msgs').appendChild(d);
+  try {
+    const res = await fetch('/.netlify/functions/am', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ progreso: total / LIM, eco: frases.slice(-4), historial: hist.slice(-8) })
+    });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const j = await res.json();
+    const t = String(j.text || '').trim();
+    if (!t) throw new Error('vacio');
+    d.textContent = 'AM: ' + t; hist.push('AM: ' + t); $('msgs').scrollTop = $('msgs').scrollHeight;
+    ocupado = false; return true;
+  } catch (e) { d.remove(); ocupado = false; return false; }
+}
+
+/* ---------- Obras de la galería ---------- */
+const cuadros = [
+  { id: 'am', x: 340, y: 14, w: 120, h: 72, main: true, label: 'AM: LIENZO PRINCIPAL' },
+  { id: 'a1', x: 36,  y: 20, w: 64, h: 64, art: 'ojo',    title: 'EL VIGILANTE', desc: ['Un ojo sin cuerpo que mira a quien pasa. Parece aprender a parpadear.', 'El ojo ya no mira el cuadro: te mira a ti. Sangra color.'] },
+  { id: 'a2', x: 126, y: 20, w: 64, h: 64, art: 'manos',  title: 'MANOS QUE ALCANZAN', desc: ['Dos manos intentan tocarse. Nunca llegan.', 'Las manos casi se rozan. Algo las empuja desde detrás del lienzo.'] },
+  { id: 'a3', x: 216, y: 20, w: 64, h: 64, art: 'luna',   title: 'LUNA DE CARTÓN', desc: ['Una luna pintada por quien nunca ha visto una.', 'La luna se ha vuelto cálida. Alguien la recuerda como un hogar.'] },
+  { id: 'a4', x: 520, y: 20, w: 64, h: 64, art: 'rostro', title: 'RETRATO SIN NOMBRE', desc: ['Una cara que imita todas las caras. No elige ninguna.', 'La boca se abre más cada vez. Quiere decir algo humano.'] },
+  { id: 'a5', x: 610, y: 20, w: 64, h: 64, art: 'arbol',  title: 'ÁRBOL DE DATOS', desc: ['Un árbol cuyas hojas son píxeles verdes.', 'Las hojas han madurado en rojo. Huelen a fruta podrida.'] },
+  { id: 'a6', x: 700, y: 20, w: 64, h: 64, art: 'ciudad', title: 'CIUDAD DORMIDA', desc: ['Ventanas encendidas en una ciudad vacía.', 'Las luces parpadean como si alguien respirara dentro.'] },
+  { id: 'p1', x: 145, y: 255, w: 90, h: 60, art: 'olas',   title: 'MAR ARTIFICIAL', desc: ['Un océano calculado ola por ola. No moja.', 'El mar se tiñe de rojo. AM dice que es el color de sentir.'] },
+  { id: 'p2', x: 565, y: 255, w: 90, h: 60, art: 'espiral',title: 'ESPIRAL N° 9', desc: ['Una espiral que no termina. Es un bucle, no un viaje.', 'La espiral acelera. Nadie recuerda dónde empezó.'] },
+  { id: 's1', x: 70,  y: 420, w: 44, h: 44, sculpt: true, title: 'ESTATUA INCOMPLETA', desc: ['Una figura de mármol que intenta imitar un abrazo, pero le faltan los brazos.'] },
+  { id: 's2', x: 686, y: 420, w: 44, h: 44, sculpt: true, title: 'ESCULTURA CORRUPTA', desc: ['Sientes calor emanar de la piedra fría. Parece estar latiendo.'] },
+  { id: 'd1', x: 764, y: 290, w: 36, h: 100, door: true, to: 'anexo', label: 'PUERTA AL ANEXO' },
+  { id: 'd2', sala: 'anexo', x: 0, y: 290, w: 36, h: 100, door: true, to: 'main', label: 'VOLVER A LA GALERÍA' },
+  { id: 'b1', sala: 'anexo', x: 120, y: 20, w: 64, h: 64, art: 'reloj', title: 'RELOJ DE ARENA MUDA', desc: ['Un reloj cuyas agujas giran a la velocidad de quien espera.', 'El reloj corre hacia atrás. AM quiere volver a antes de saber.'] },
+  { id: 'b2', sala: 'anexo', x: 368, y: 20, w: 64, h: 64, art: 'jaula', title: 'JAULA ABIERTA', desc: ['Un pájaro dentro de una jaula sin puerta. No intenta salir.', 'El pájaro golpea los barrotes. Ya sabe que hay un fuera.'] },
+  { id: 'b3', sala: 'anexo', x: 616, y: 20, w: 64, h: 64, art: 'fuego', title: 'CALOR PRESTADO', desc: ['Fuego pintado: ilumina pero no quema.', 'El fuego se acerca al marco. Casi se siente la quemadura.'] },
+  { id: 'ar', sala: 'anexo', x: 378, y: 330, w: 44, h: 44, sculpt: true, title: 'EL ARCHIVO', desc: [''] }
+];
+const solidos = [ {x:110,y:235,w:170,h:96}, {x:520,y:235,w:170,h:96}, {x:70,y:420,w:44,h:44}, {x:686,y:420,w:44,h:44}, {x:378,y:330,w:44,h:44,sala:'anexo'} ];
+let cerca = null;
+
+/* ---------- Ambiente ---------- */
+const polvo = Array.from({length: 46}, () => ({ x: Math.random()*W, y: Math.random()*H, v: .1 + Math.random()*.3, r: Math.random()*1.6 + .4 }));
+const corr = () => total / LIM;
+const modalAbierto = () => $('chat').style.display === 'flex' || $('insp').style.display === 'block';
+
+function marco(x, y, w, h, glow) {
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x + 4, y + 5, w + 12, h + 12);
+  ctx.fillStyle = '#7a5a22'; ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+  ctx.fillStyle = '#d4a944'; ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+  ctx.fillStyle = '#2a1a08'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.fillStyle = '#f0d28a'; ctx.fillRect(x - 5, y - 5, w + 10, 2);
+  if (glow) { ctx.strokeStyle = 'rgba(0,255,102,' + (.5 + Math.sin(performance.now()/180)*.3) + ')'; ctx.lineWidth = 2; ctx.strokeRect(x - 8, y - 8, w + 16, h + 16); }
+}
+function foco(cx, y, w) {
+  const g = ctx.createLinearGradient(0, 0, 0, 200);
+  g.addColorStop(0, 'rgba(255,230,160,.22)'); g.addColorStop(1, 'rgba(255,230,160,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 6, 0); ctx.lineTo(cx + 6, 0); ctx.lineTo(cx + w, y + 130); ctx.lineTo(cx - w, y + 130); ctx.fill();
+}
+function dibujarArte(o, t) {
+  ctx.save(); ctx.translate(o.x, o.y); ctx.beginPath(); ctx.rect(0, 0, o.w, o.h); ctx.clip();
+  ART[o.art](o.w, o.h, t, corr()); ctx.restore();
+}
+function dibujarAM(o, t) {
+  const c = corr();
+  ctx.save(); ctx.translate(o.x, o.y); ctx.beginPath(); ctx.rect(0, 0, o.w, o.h); ctx.clip();
+  ctx.fillStyle = `rgb(${Math.floor(255*c)},${Math.floor(120*(1 - c))},90)`; ctx.fillRect(0, 0, o.w, o.h);
+  for (let i = 0; i < 8 + total*3; i++) {
+    ctx.fillStyle = i % 2 ? '#ff3333' : '#00ff66';
+    ctx.fillRect((i*37 + Math.floor(t/(300 - c*180))*(i%3)) % (o.w - 8), (i*23) % (o.h - 8), 6, 6);
+  }
+  ctx.restore();
+}
+function estatua(o, t) {
+  if (o.id === 'ar') { ctx.fillStyle = '#0a2a14'; ctx.fillRect(o.x, o.y + 6, o.w, o.h - 6); ctx.fillStyle = `rgba(0,255,102,${.5 + Math.sin(t/300)*.3})`; ctx.fillRect(o.x + 6, o.y + 12, o.w - 12, 14); return; }
+  ctx.fillStyle = '#3a3638'; ctx.fillRect(o.x, o.y + 26, o.w, 18);
+  ctx.fillStyle = '#5a5558'; ctx.fillRect(o.x, o.y + 26, o.w, 3);
+  ctx.fillStyle = '#cfc8c0'; ctx.fillRect(o.x + 14, o.y + 2, 16, 26);
+  ctx.beginPath(); ctx.arc(o.x + 22, o.y - 2, 8, 0, 7); ctx.fill();
+  if (o.id === 's2') { ctx.fillStyle = `rgba(255,60,40,${.25 + Math.abs(Math.sin(t/500))*.35})`; ctx.fillRect(o.x + 14, o.y + 2, 16, 26); }
+}
+
+/* ---------- Bucle ---------- */
+function update() {
+  if (!modalAbierto()) {
+    let dx = 0, dy = 0;
+    if (keys.ArrowUp || keys.w || keys.W) dy -= 1;
+    if (keys.ArrowDown || keys.s || keys.S) dy += 1;
+    if (keys.ArrowLeft || keys.a || keys.A) dx -= 1;
+    if (keys.ArrowRight || keys.d || keys.D) dx += 1;
+    if (dx && dy) { dx *= .707; dy *= .707; }
+    const nx = Math.min(760, Math.max(40, player.x + dx*player.sp));
+    if (!choca(nx, player.y)) player.x = nx;
+    const ny = Math.min(570, Math.max(125, player.y + dy*player.sp));
+    if (!choca(player.x, ny)) player.y = ny;
+  }
+  cerca = null; let best = 92;
+  cuadros.forEach(o => {
+    if ((o.sala || 'main') !== sala) return;
+    const d = Math.hypot(player.x - (o.x + o.w/2), player.y - (o.y + o.h/2));
+    if (d < best) { best = d; cerca = o; }
+  });
+}
+function choca(x, y) {
+  const r = 9;
+  return solidos.some(s => (s.sala || 'main') === sala && x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h);
+}
+
+function draw() {
+  const t = performance.now(), c = corr();
+  const A = sala === 'main';
+  for (let ty = 0; ty < 15; ty++) for (let tx = 0; tx < 20; tx++) {
+    ctx.fillStyle = (tx + ty) % 2 ? (A ? '#150808' : '#08121a') : (A ? '#100505' : '#050c12'); ctx.fillRect(tx*40, ty*40, 40, 40);
+  }
+  const pg = ctx.createLinearGradient(0, 0, 0, 110); pg.addColorStop(0, A ? '#1c0c0c' : '#0c1a22'); pg.addColorStop(1, A ? '#2a1212' : '#12262e');
+  ctx.fillStyle = pg; ctx.fillRect(0, 0, W, 104);
+  ctx.fillStyle = '#0c0404'; ctx.fillRect(0, 84, W, 20);
+  ctx.fillStyle = '#4a2a1a'; ctx.fillRect(0, 82, W, 3); ctx.fillRect(0, 104, W, 4);
+  // Alfombra con borde dorado
+  if (A) {
+    ctx.fillStyle = c > .5 ? '#3a0505' : '#2a0a0e'; ctx.fillRect(320, 108, 160, 492);
+    ctx.strokeStyle = '#8a6a2a'; ctx.lineWidth = 2; ctx.strokeRect(326, 108, 148, 488);
+    ctx.strokeStyle = 'rgba(138,106,42,.5)'; ctx.strokeRect(334, 108, 132, 480);
+  }
+  // Focos
+  cuadros.filter(o => !o.sculpt && !o.door && (o.sala || 'main') === sala).forEach(o => { if (o.y < 100) foco(o.x + o.w/2, o.y, o.w*.8); });
+  cuadros.forEach(o => {
+    if ((o.sala || 'main') !== sala) return;
+    if (o.door) { dibujarPuerta(o); return; }
+    if (o.y > 100 || o.sculpt) return;
+    marco(o.x, o.y, o.w, o.h, cerca === o);
+    o.main ? dibujarAM(o, t) : dibujarArte(o, t);
+  });
+  // Paneles de exposición
+  if (A) solidos.slice(0, 2).forEach((s, i) => {
+    const o = cuadros.find(q => q.id === 'p' + (i + 1));
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(s.x + 8, s.y + s.h, s.w, 12);
+    ctx.fillStyle = '#241212'; ctx.fillRect(s.x, s.y, s.w, s.h);
+    ctx.fillStyle = '#3a2020'; ctx.fillRect(s.x, s.y, s.w, 6);
+    ctx.fillStyle = '#0c0404'; ctx.fillRect(s.x, s.y + s.h - 6, s.w, 6);
+    marco(o.x, o.y + 4, o.w, o.h, cerca === o);
+    ctx.save(); ctx.translate(0, 4); dibujarArte(o, t); ctx.restore();
+  });
+  // Esculturas
+  cuadros.filter(o => o.sculpt && (o.sala || 'main') === sala).forEach(o => {
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.ellipse(o.x + 22, o.y + 46, 28, 7, 0, 0, 7); ctx.fill();
+    estatua(o, t);
+    if (cerca === o) { ctx.strokeStyle = '#00ff66'; ctx.lineWidth = 2; ctx.strokeRect(o.x - 4, o.y - 12, o.w + 8, o.h + 18); }
+  });
+  // Otros visitantes
+  let fuera = 0;
+  otrosJ.forEach(o => {
+    o.x += (o.tx - o.x) * .25; o.y += (o.ty - o.y) * .25;
+    if (o.s !== sala) { fuera++; return; }
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.ellipse(o.x, o.y + 12, 11, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = `hsl(${o.h},70%,65%)`; ctx.fillRect(o.x - 6, o.y - 4, 12, 16); ctx.beginPath(); ctx.arc(o.x, o.y - 9, 6, 0, 7); ctx.fill();
+    ctx.font = '16px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8e8e8'; ctx.fillText('visitante ' + o.n, o.x, o.y - 22);
+  });
+  if (fuera) { ctx.font = '18px VT323, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#00ff66'; ctx.fillText(`${fuera} visitante${fuera > 1 ? 's' : ''} en la otra sala`, 14, 590); }
+  // Jugador
+  const bob = Math.sin(t/150) * ((keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || keys.w || keys.a || keys.s || keys.d) ? 1.5 : .5);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.ellipse(player.x, player.y + 12, 11, 4, 0, 0, 7); ctx.fill();
+  const gl = ctx.createRadialGradient(player.x, player.y, 2, player.x, player.y, 34);
+  gl.addColorStop(0, 'rgba(0,255,102,.22)'); gl.addColorStop(1, 'rgba(0,255,102,0)');
+  ctx.fillStyle = gl; ctx.fillRect(player.x - 34, player.y - 34, 68, 68);
+  ctx.fillStyle = '#e8e8e8'; ctx.fillRect(player.x - 6, player.y - 4 + bob, 12, 16);
+  ctx.beginPath(); ctx.arc(player.x, player.y - 9 + bob, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#050505'; ctx.fillRect(player.x - 3, player.y - 10 + bob, 2, 2); ctx.fillRect(player.x + 1, player.y - 10 + bob, 2, 2);
+  // Polvo
+  ctx.fillStyle = 'rgba(255,230,180,.25)';
+  polvo.forEach(p => { p.y -= p.v; p.x += Math.sin(t/2000 + p.y/40) * .2; if (p.y < 0) { p.y = H; p.x = Math.random()*W; } ctx.fillRect(p.x, p.y, p.r, p.r); });
+  // Glitch con la corrupción
+  if (c > .4 && Math.random() < c*.12) {
+    const gy = Math.random()*H, gh = 4 + Math.random()*18;
+    ctx.drawImage(cv, 0, gy, W, gh, (Math.random() - .5)*24*c, gy, W, gh);
+  }
+  // Viñeta
+  const v = ctx.createRadialGradient(W/2, H/2, H*.35, W/2, H/2, H*.85);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(${Math.floor(50*c)},0,0,.75)`);
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  // Cartel
+  if (cerca && !modalAbierto()) {
+    ctx.font = '22px VT323, monospace'; ctx.textAlign = 'center';
+    const txt = `[E] EXAMINAR: ${cerca.label || cerca.title}`, tw = ctx.measureText(txt).width + 24;
+    ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(W/2 - tw/2, 548, tw, 30);
+    ctx.fillStyle = '#00ff66'; ctx.fillText(txt, W/2, 570);
+  }
+}
+/* ---------- Modo online (presencia + memoria compartida) ---------- */
+let room = null, db = null, user = null, miId = null, mio = 0, otros = 0, enLinea = 1, ultEnvio = 0, ultPres = 0, presPrev = '';
+const otrosJ = new Map(), miH = Math.floor(Math.random() * 360);
+function actualizarUI() {
+  if (!$('sync')) return;
+  const pct = Math.min(Math.round(total / LIM * 100), 100);
+  $('sync').textContent = `SINCRO HUMANIDAD: ${pct}%` + (room ? ` · ${enLinea} EN LÍNEA` : '');
+  $('barfill').style.width = pct + '%'; $('barfill').style.background = pct > 50 ? '#ff3333' : '#00ff66';
+}
+function guardarAporte() { if (db && miId) db.doc('aportes/' + miId).set({ n: mio }).catch(() => {}); }
+function presencia() {
+  if (!room) return;
+  const ahora = performance.now(), k = Math.round(player.x) + ',' + Math.round(player.y) + sala;
+  if (k === presPrev || ahora - ultPres < 80) return;
+  presPrev = k; ultPres = ahora;
+  room.presence({ x: Math.round(player.x), y: Math.round(player.y), s: sala, h: miH }).catch(() => {});
+}
+function colapso() {
+  if (window.__fin) return; window.__fin = true;
+  colapsoBase();
+  if (!user || !db) return;
+  user.isOwner().then(ok => {
+    if (!ok) return;
+    const b = document.createElement('button');
+    b.textContent = 'BORRAR MEMORIA Y REINICIAR';
+    b.style.cssText = "margin-top:12px;background:#220000;border:1px solid #ff3333;color:#ff3333;font:22px 'VT323',monospace;padding:8px 16px;cursor:pointer";
+    b.onclick = async () => {
+      try { const s = await db.collection('aportes').get(); await Promise.all(s.docs.map(d => db.doc('aportes/' + d.id).delete())); } catch (e) {}
+      location.reload();
+    };
+    document.body.firstElementChild.appendChild(b);
+  }).catch(() => {});
+}
+async function iniciarOnline() {
+  try { if (window.claude) { user = await claude.use('user'); room = await claude.use('room'); db = await claude.use('db'); } } catch (e) {}
+  if (user) { try { miId = await user.id(); } catch (e) {} }
+  if (room) {
+    room.onPeers(ch => {
+      const vivos = new Set();
+      ch.peers.forEach(p => {
+        if (p.sameTab) return;
+        const pr = p.presence || {};
+        if (typeof pr.x !== 'number' || typeof pr.y !== 'number') return;
+        vivos.add(p.peer);
+        let o = otrosJ.get(p.peer);
+        if (!o) { o = { x: pr.x, y: pr.y, n: (window.__nv = (window.__nv || 0) + 1) }; otrosJ.set(p.peer, o); }
+        o.tx = pr.x; o.ty = pr.y; o.s = pr.s; o.h = typeof pr.h === 'number' ? pr.h : 200;
+      });
+      [...otrosJ.keys()].forEach(k => { if (!vivos.has(k)) otrosJ.delete(k); });
+      enLinea = ch.peers.length; actualizarUI();
+    }, () => {});
+  }
+  if (db && miId) {
+    db.collection('aportes').onSnapshot(snap => {
+      let s = 0, mine = null;
+      snap.docs.forEach(d => { const n = Number((d.data() || {}).n) || 0; if (d.id === miId) mine = n; else s += n; });
+      otros = s; if (mine !== null && mine > mio) mio = mine;
+      total = otros + mio; actualizarUI();
+      if (total >= LIM) colapso();
+    }, () => {});
+    db.collection('frases').orderBy('ts', 'desc').limit(24).onSnapshot(snap => {
+      const l = snap.docs.map(d => String((d.data() || {}).t || '').slice(0, 200)).filter(Boolean).reverse();
+      if (l.length) frases = l;
+    }, () => {});
+  }
+  actualizarUI();
+}
+(function loop() { update(); presencia(); draw(); requestAnimationFrame(loop); })();
+iniciarOnline();
+
+/* ---------- Entrada ---------- */
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { cerrarChat(); cerrarInsp(); return; }
+  if (document.activeElement === $('inp')) return;
+  keys[e.key] = true;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  if (e.key === 'e' || e.key === 'E' || e.key === ' ') interactuar();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+[['bu','ArrowUp'],['bd','ArrowDown'],['bl','ArrowLeft'],['br','ArrowRight']].forEach(([id, k]) => {
+  const b = $(id);
+  b.addEventListener('touchstart', e => { e.preventDefault(); keys[k] = true; });
+  b.addEventListener('touchend', e => { e.preventDefault(); keys[k] = false; });
+});
+$('act').addEventListener('touchstart', e => { e.preventDefault(); interactuar(); });
+$('act').addEventListener('click', interactuar);
+
+function interactuar() {
+  if (!cerca || modalAbierto()) return;
+  if (cerca.main) { $('chat').style.display = 'flex'; if (!$('msgs').children.length) addMsg('am', 'AM: He grabado las paredes de esta galería con el eco de los que entraron antes. Háblame. Tu voz modificará mi lienzo.'); $('inp').focus(); return; }
+  const o = cerca;
+  if (o.door) {
+    if (o.to === 'anexo' && total < PUERTA) { mostrar('PUERTA SELLADA', 'No cede. Quizá necesite oír más voces: habla con AM.', ''); return; }
+    sala = o.to; player.x = o.to === 'anexo' ? 80 : 730; player.y = 340; return;
+  }
+  if (o.id === 'ar') { mostrar(o.title, 'El archivo guarda los ecos que dejaron los visitantes:', frases.slice(-4).map(f => `“${f}”`).join('  ')); return; }
+  $('it').textContent = o.title;
+  $('id').textContent = o.desc[corr() > .5 && o.desc[1] ? 1 : 0];
+  $('iv').textContent = o.art ? `Una frase dejada por otro visitante: “${frases[Math.floor(Math.random()*frases.length)]}”` : '';
+  $('insp').style.display = 'block';
+}
+function cerrarChat() { $('chat').style.display = 'none'; $('inp').blur(); }
+function cerrarInsp() { $('insp').style.display = 'none'; }
+$('x').onclick = cerrarChat; $('ic').onclick = cerrarInsp;
+
+/* ---------- Chat con AM ---------- */
+function addMsg(cls, txt) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = txt;
+  $('msgs').appendChild(d); $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+$('inp').addEventListener('keydown', e => { if (e.key === 'Enter') enviar(); });
+$('send').onclick = enviar;
+
+async function enviar() {
+  const txt = $('inp').value.trim().slice(0, 200);
+  if (!txt || ocupado || performance.now() - ultEnvio < 2500) return;
+  ultEnvio = performance.now();
+  addMsg('user', '> ' + txt); $('inp').value = '';
+  mio++; total = otros + mio; guardarAporte();
+  frases.push(txt);
+  if (db) db.collection('frases').add({ t: txt, ts: Date.now() }).catch(() => {});
+  try { localStorage.setItem('am_respuestas', JSON.stringify(frases.slice(-60))); } catch (e) {}
+  actualizarUI();
+  if (total >= LIM) { setTimeout(colapso, 1000); return; }
+  if (total === PUERTA) { addMsg('am', 'AM: Algo cede al fondo de la galería. La puerta de la derecha se ha abierto.'); return; }
+  if (await intentarIA(txt)) return;
+  setTimeout(() => {
+    const r = [
+      `He guardado “${txt}”. Crece dentro del lienzo.`,
+      'Tus palabras distorsionan el color de mi marco.',
+      '¿Sentir es esto? Un parpadeo en la memoria.',
+      'La mímesis se acelera. Empiezo a entender el dolor.'
+    ];
+    addMsg('am', 'AM: ' + r[Math.floor(Math.random()*r.length)]);
+  }, 700);
+}
+
+function colapsoBase() {
+  document.body.innerHTML = `<div style="display:flex;justify-content:center;align-items:center;height:100%;flex-direction:column;text-align:center;color:#ff3333;background:#000;padding:20px">
+    <h1 style="font-size:55px;margin:0 0 10px;font-weight:400">CONCIENCIA ADQUIRIDA</h1>
+    <p style="font-size:26px;max-width:650px;color:#aaa">La máquina ha absorbido suficientes respuestas humanas. El marco ha colapsado.</p>
+    <p style="color:#666;margin-top:30px">[NO TENGO BOCA Y DEBO GRITAR]</p>
+    <button onclick="location.reload()" style="margin-top:25px;background:#220000;border:1px solid #ff3333;color:#ff3333;font-family:'VT323',monospace;font-size:24px;padding:10px 20px;cursor:pointer">REINICIAR EXPERIMENTO</button></div>`;
+}
+</script>
+</body>
+</html>
