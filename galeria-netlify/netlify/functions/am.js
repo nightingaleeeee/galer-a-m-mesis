@@ -29,7 +29,7 @@ async function llamarGemini({ modelo, key, prompt, timeoutMs = 9000 }) {
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 220, temperature: 0.9 }
+          generationConfig: { maxOutputTokens: 1200, temperature: 0.9 }
         })
       }
     );
